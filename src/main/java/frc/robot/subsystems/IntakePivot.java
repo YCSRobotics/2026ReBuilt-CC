@@ -17,8 +17,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.units.measure.Angle;
-import org.wpilib.util.datalog.DoubleLogEntry;
-import org.wpilib.util.sendable.SendableBuilder;
+import org.wpilib.datalog.DoubleLogEntry;
+import org.wpilib.telemetry.TelemetryTable;
 import org.wpilib.system.DataLogManager;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.Command.InterruptionBehavior;
@@ -51,13 +51,24 @@ public class IntakePivot extends SubsystemBase {
     }
 
     private static final double kPivotReduction = 50.0;
+    /**
+     * 2027 REVLib removed SPARK encoder conversion factors: positions are now reported in motor
+     * rotations. This subsystem keeps working in mechanism degrees and converts at the SPARK boundary.
+     * 1 motor rotation = 360 / 50 = 7.2 mechanism degrees.
+     */
+    private static final double kDegreesPerMotorRotation = 360.0 / kPivotReduction;
     private static final Angle kPositionTolerance = Degrees.of(5);
 
     /** MAXMotion feeds profile setpoints (small per-step error); need high P so ~0.5° error still gives ≥5% (0.1*0.5=0.05). */
     private static final double kP = 0.1;
+    // 2027: closed-loop error is now in motor rotations instead of mechanism degrees, so P and D are
+    // scaled by degrees-per-rotation to keep the same output for the same physical error.
+    // TODO(systemcore): re-verify pivot tuning on the robot after the REVLib 2027 unit change.
+    private static final double kPRotations = kP * kDegreesPerMotorRotation;
     private static final double kI = 0;
     /** Dampens oscillation when holding position after homing (no trigger pressed). */
     private static final double kD = 1e-4;
+    private static final double kDRotations = kD * kDegreesPerMotorRotation;
     private static final double kIz = 0;
     /** Clamp 85%: allows faster tracking of profile. */
     private static final double kMaxOutput = 0.85;
@@ -108,15 +119,15 @@ public class IntakePivot extends SubsystemBase {
 
     public IntakePivot() {
         if (Constants.MechanismPresence.kIntakePivot()) {
-            motor = new SparkMax(Ports.kIntakePivot, SparkLowLevel.MotorType.kBrushless);
+            motor = new SparkMax(Ports.kSparkCANPort, Ports.kIntakePivot, SparkLowLevel.MotorType.kBrushless);
             final SparkMaxConfig config = new SparkMaxConfig();
             config.idleMode(SparkBaseConfig.IdleMode.kBrake);
             config.inverted(kPivotMotorInverted);
             config.smartCurrentLimit(kSmartCurrentLimitAmps);
             config.closedLoop
-                .p(kP)
+                .p(kPRotations)
                 .i(kI)
-                .d(kD)
+                .d(kDRotations)
                 .iZone(kIz)
                 .outputRange(kMinOutput, kMaxOutput);
             // REV kV is Volts per RPM.
@@ -124,11 +135,11 @@ public class IntakePivot extends SubsystemBase {
             config.closedLoop.maxMotion
                 .cruiseVelocity(kCruiseVelRPM)        // Motor RPM
                 .maxAcceleration(kMaxAccelRPMPerSec) // Motor RPM per second
-                .allowedProfileError(kAllowedErrDegrees); // Degrees (matches encoder position units)
+                .allowedProfileError(kAllowedErrDegrees / kDegreesPerMotorRotation); // Motor rotations (2027: no conversion factor)
             // Velocity kept in motor RPM (not mechanism RPM); MAXMotion cruise/accel are motor RPM to match.
-            config.encoder
-                .positionConversionFactor(360.0 / kPivotReduction) // 1 motor rot = 7.2 degrees (mechanism)
-                .velocityConversionFactor(1.0);                   // Motor RPM
+            // 2027 REVLib: positionConversionFactor/velocityConversionFactor were removed. Encoder position
+            // is motor rotations (converted with kDegreesPerMotorRotation) and velocity is motor RPM,
+            // which is what the old 1.0 velocity factor produced.
             // Persist so motor inversion is stored on SPARK Max (applies to percent output during homing).
             motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
             closedLoop = motor.getClosedLoopController();
@@ -152,12 +163,17 @@ public class IntakePivot extends SubsystemBase {
     /** For use by agitate and other commands that need to wait for position. */
     public boolean isPositionWithinTolerance() {
         if (encoder == null) return true;
-        double currentDegrees = encoder.getPosition();
+        double currentDegrees = getPositionDegrees();
         return Math.abs(currentDegrees - targetPositionDegrees) <= kPositionTolerance.in(Degrees);
     }
 
+    /** Pivot angle in mechanism degrees (encoder reports motor rotations in 2027 REVLib). */
+    private double getPositionDegrees() {
+        return encoder.getPosition().get() * kDegreesPerMotorRotation;
+    }
+
     private void setPercentOutput(double percentOutput) {
-        if (motor != null) motor.set(percentOutput);
+        if (motor != null) motor.setThrottle(percentOutput); // 2027 REVLib: set() -> setThrottle()
     }
 
     /** Stops pivot immediately (0% output). Use on trigger release so motion stops before applying STOWED setpoint. */
@@ -171,7 +187,7 @@ public class IntakePivot extends SubsystemBase {
             : position == Position.INTAKE ? 3
             : 4; // AGITATE
         if (closedLoop != null) {
-            closedLoop.setSetpoint(targetPositionDegrees, SparkBase.ControlType.kMAXMotionPositionControl);
+            closedLoop.setSetpoint(targetPositionDegrees / kDegreesPerMotorRotation, SparkBase.ControlType.kMAXMotionPositionControl);
         }
     }
 
@@ -191,10 +207,10 @@ public class IntakePivot extends SubsystemBase {
                 targetPositionDegrees = Position.HOMED.angle().in(Degrees); // for logging: target shows 110° during homing
                 setPercentOutput(homingOutput);
             }),
-            Commands.waitUntil(() -> atStopDebouncerRef.get().calculate(motor.getOutputCurrent() > kHomingCurrentThresholdAmps)),
+            Commands.waitUntil(() -> atStopDebouncerRef.get().calculate(motor.getOutputCurrent().get() > kHomingCurrentThresholdAmps)),
             Commands.runOnce(() -> {
                 stopMoving();
-                encoder.setPosition(Position.HOMED.angle().in(Degrees));
+                encoder.setPosition(Position.HOMED.angle().in(Degrees) / kDegreesPerMotorRotation);
                 isHomed = true;
                 set(Position.STOWED);
             })
@@ -202,32 +218,34 @@ public class IntakePivot extends SubsystemBase {
         .finallyDo(() -> stopMoving()) // stop motor on success, timeout, or interrupt
         .withTimeout(kHomingTimeoutSeconds)
         .unless(() -> isHomed)
-        .withInterruptBehavior(InterruptionBehavior.kCancelIncoming);
+        .withInterruptBehavior(InterruptionBehavior.CANCEL_INCOMING);
     }
 
     @Override
     public void periodic() {
         if (motor != null && encoder != null) {
-            angleDegLog.append(encoder.getPosition());
-            velocityRpmLog.append(encoder.getVelocity());
-            currentAmpLog.append(motor.getOutputCurrent());
+            angleDegLog.append(getPositionDegrees());
+            velocityRpmLog.append(encoder.getVelocity().get());
+            currentAmpLog.append(motor.getOutputCurrent().get());
             stateLog.append(pivotLogState);
             targetDegLog.append(targetPositionDegrees);
-            appliedOutputLog.append(motor.getAppliedOutput());
+            appliedOutputLog.append(motor.getAppliedOutput().get());
         }
     }
 
     @Override
-    public void initSendable(SendableBuilder builder) {
-        builder.addStringProperty("Command", () -> getCurrentCommand() != null ? getCurrentCommand().getName() : "null", null);
-        builder.addBooleanProperty("Present", () -> motor != null, null);
-        builder.addDoubleProperty("Target (deg)", () -> targetPositionDegrees, null);
-        builder.addDoubleProperty("State", () -> (double) pivotLogState, null); // 0=idle, 1=homing, 2=stowed, 3=intake, 4=agitate
+    public void logTo(TelemetryTable table) {
+        // 2027: Sendable/SendableBuilder were replaced by the Telemetry API.
+        super.logTo(table);
+        table.log("Command", getCurrentCommand() != null ? getCurrentCommand().getName() : "null");
+        table.log("Present", motor != null);
+        table.log("Target (deg)", targetPositionDegrees);
+        table.log("State", (double) pivotLogState); // 0=idle, 1=homing, 2=stowed, 3=intake, 4=agitate
         if (motor != null && encoder != null) {
-            builder.addDoubleProperty("Angle (deg)", encoder::getPosition, null);
-            builder.addDoubleProperty("Velocity (RPM)", encoder::getVelocity, null);
-            builder.addDoubleProperty("Pivot Supply Current", motor::getOutputCurrent, null);
-            builder.addDoubleProperty("Applied Output", motor::getAppliedOutput, null);
+            table.log("Angle (deg)", getPositionDegrees());
+            table.log("Velocity (RPM)", encoder.getVelocity().get());
+            table.log("Pivot Supply Current", motor.getOutputCurrent().get());
+            table.log("Applied Output", motor.getAppliedOutput().get());
         }
     }
 }

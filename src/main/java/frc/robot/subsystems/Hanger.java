@@ -24,7 +24,7 @@ import org.wpilib.units.Measure;
 import org.wpilib.units.measure.Angle;
 import org.wpilib.units.measure.Distance;
 import org.wpilib.units.measure.Per;
-import org.wpilib.util.sendable.SendableBuilder;
+import org.wpilib.telemetry.TelemetryTable;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.Command.InterruptionBehavior;
 import org.wpilib.command2.Commands;
@@ -138,7 +138,7 @@ public class Hanger extends SubsystemBase {
             })
         )
         .unless(() -> isHomed)
-        .withInterruptBehavior(InterruptionBehavior.kCancelIncoming);
+        .withInterruptBehavior(InterruptionBehavior.CANCEL_INCOMING);
     }
 
     public boolean isHomed() {
@@ -158,12 +158,14 @@ public class Hanger extends SubsystemBase {
     }
 
     @Override
-    public void initSendable(SendableBuilder builder) {
-        builder.addStringProperty("Command", () -> getCurrentCommand() != null ? getCurrentCommand().getName() : "null", null);
-        builder.addBooleanProperty("Present", () -> motor != null, null);
+    public void logTo(TelemetryTable table) {
+        // 2027: Sendable/SendableBuilder were replaced by the Telemetry API.
+        super.logTo(table);
+        table.log("Command", getCurrentCommand() != null ? getCurrentCommand().getName() : "null");
+        table.log("Present", motor != null);
         if (motor != null) {
-            builder.addDoubleProperty("Extension (inches)", () -> motorAngleToExtension(motor.getPosition().getValue()).in(Inches), null);
-            builder.addDoubleProperty("Supply Current", () -> motor.getSupplyCurrent().getValue().in(Amps), null);
+            table.log("Extension (inches)", motorAngleToExtension(motor.getPosition().getValue()).in(Inches));
+            table.log("Supply Current", motor.getSupplyCurrent().getValue().in(Amps));
         }
     }
 }

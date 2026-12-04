@@ -13,7 +13,7 @@ import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
 import org.wpilib.units.measure.Voltage;
-import org.wpilib.util.sendable.SendableBuilder;
+import org.wpilib.telemetry.TelemetryTable;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.Commands;
 import org.wpilib.command2.SubsystemBase;
@@ -82,13 +82,15 @@ public class IntakeRollers extends SubsystemBase {
     }
 
     @Override
-    public void initSendable(SendableBuilder builder) {
-        builder.addStringProperty("Command", () -> getCurrentCommand() != null ? getCurrentCommand().getName() : "null", null);
-        builder.addBooleanProperty("Present", () -> motor != null, null);
+    public void logTo(TelemetryTable table) {
+        // 2027: Sendable/SendableBuilder were replaced by the Telemetry API.
+        super.logTo(table);
+        table.log("Command", getCurrentCommand() != null ? getCurrentCommand().getName() : "null");
+        table.log("Present", motor != null);
         if (motor != null) {
-            builder.addDoubleProperty("RPM", () -> motor.getVelocity().getValue().in(RPM), null);
-            builder.addDoubleProperty("Stator Current", () -> motor.getStatorCurrent().getValue().in(Amps), null);
-            builder.addDoubleProperty("Supply Current", () -> motor.getSupplyCurrent().getValue().in(Amps), null);
+            table.log("RPM", motor.getVelocity().getValue().in(RPM));
+            table.log("Stator Current", motor.getStatorCurrent().getValue().in(Amps));
+            table.log("Supply Current", motor.getSupplyCurrent().getValue().in(Amps));
         }
     }
 }

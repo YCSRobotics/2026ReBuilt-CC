@@ -46,7 +46,7 @@ public class Landmarks {
         final Rotation2d heading;
         if (alliance == Alliance.BLUE) {
             position = hub.plus(new Translation2d(-offsetMeters, 0));
-            heading = Rotation2d.kZero;
+            heading = Rotation2d.ZERO;
         } else {
             position = hub.plus(new Translation2d(offsetMeters, 0));
             heading = Rotation2d.k180deg;

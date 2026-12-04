@@ -25,11 +25,12 @@ import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchType;
 import org.wpilib.driverstation.DriverStationErrors;
 import org.wpilib.driverstation.XboxController;
+import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.power.PowerDistribution;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
-import org.wpilib.util.datalog.DoubleLogEntry;
-import org.wpilib.smartdashboard.SmartDashboard;
+import org.wpilib.datalog.DoubleLogEntry;
+import org.wpilib.telemetry.Telemetry;
 import frc.robot.commands.AutoRoutines;
 import frc.robot.commands.ManualDriveCommand;
 import frc.robot.commands.PrepareShotCommand;
@@ -59,7 +60,7 @@ public class RobotContainer {
 
     private static final double kBackupPosePublishPeriodSeconds = 1.0;
 
-    private final PowerDistribution pdh = new PowerDistribution(5, PowerDistribution.ModuleType.kRev);
+    private final PowerDistribution pdh = new PowerDistribution(Ports.kPdhCANPort, 5, PowerDistribution.ModuleType.REV);
     private final DoubleLogEntry pdhVoltageLog;
     private final DoubleLogEntry pdhTotalCurrentLog;
     private final DoubleLogEntry batteryVoltageLog;
@@ -168,8 +169,8 @@ public class RobotContainer {
         operator.a().whileTrue(subsystemCommands.shootWithPreset(
             PrepareShotCommand.A_KEY_SHOT.shooterRPM,
             PrepareShotCommand.A_KEY_SHOT.hoodPosition));
-        operator.povUp().onTrue(hanger.positionCommand(Hanger.Position.HANGING));
-        operator.povDown().onTrue(hanger.positionCommand(Hanger.Position.HUNG));
+        operator.dpadUp().onTrue(hanger.positionCommand(Hanger.Position.HANGING));
+        operator.dpadDown().onTrue(hanger.positionCommand(Hanger.Position.HUNG));
         // Driver: intake only (pivot + rollers on left trigger, stow on left bumper).
         if (Constants.MechanismPresence.kIntakePivot()) {
             driver.leftTrigger().debounce(0.15).whileTrue(
@@ -199,11 +200,11 @@ public class RobotContainer {
         // false when stick buttonCount is reported as 6 even though DS lights button 7/8.
         // Back on this pad latches in the bitmask (press = bit on, next press = bit off), so
         // onTrue never sees a second rising edge. onChange toggles on both edges.
-        dsHidButton(driver.getHID().getPort(), XboxController.Button.kBack)
+        dsHidButton(driver.getHID().getHID().getPort(), XboxController.Button.VIEW)
             .onChange(Commands.runOnce(manualDriveCommand::toggleFieldCentric));
 
         // Start = full reset (origin, 0°). Y = set heading to alliance forward (keep position); use when facing opposing wall.
-        dsHidButton(driver.getHID().getPort(), XboxController.Button.kStart)
+        dsHidButton(driver.getHID().getHID().getPort(), XboxController.Button.MENU)
             .onTrue(Commands.runOnce(() -> swerve.resetPoseAndGyro(new Pose2d())));
         driver.y().onTrue(Commands.runOnce(() -> swerve.resetHeadingToAllianceForward()));
 
@@ -223,13 +224,16 @@ public class RobotContainer {
     }
 
     /**
-     * DS button numbers are 1-indexed. Uses the joystick bitmask so presses still register
+     * 2027: DS button indices are 0-indexed (SDL gamepad layout); Back is now VIEW and Start is MENU.
+     * DriverStation.getStickButtons moved to DriverStationBackend and returns a long bitmask.
+     * TODO(systemcore): re-verify on the FIRST Driver Station 7 that the Back/View "latching" quirk
+     * this workaround was written for still happens; if not, driver.view()/driver.menu() can replace it. Uses the joystick bitmask so presses still register
      * when {@code getStickButtonCount} is stale or low (WPILib {@code getRawButton} then
      * warns and returns false).
      */
     private static Trigger dsHidButton(int port, XboxController.Button button) {
-        final int mask = 1 << (button.value - 1);
-        return new Trigger(() -> (DriverStation.getStickButtons(port) & mask) != 0);
+        final long mask = 1L << button.value;
+        return new Trigger(() -> (DriverStationBackend.getStickButtons(port) & mask) != 0);
     }
 
     /**
@@ -267,7 +271,7 @@ public class RobotContainer {
             final double headingRad = first.get("heading").getAsDouble();
             return java.util.Optional.of(new Pose2d(x, y, Rotation2d.fromRadians(headingRad)));
         } catch (IOException | IllegalStateException | UnsupportedOperationException ex) {
-            SmartDashboard.putString("Auto/BackupAndShoot/ExpectedStart/LoadError", ex.getMessage());
+            Telemetry.log("Auto/BackupAndShoot/ExpectedStart/LoadError", ex.getMessage());
             return java.util.Optional.empty();
         }
     }
@@ -295,14 +299,14 @@ public class RobotContainer {
             .getDegrees();
         final double absHeadingErrorDeg = Math.abs(headingErrorDeg);
 
-        SmartDashboard.putNumber("Auto/BackupAndShoot/ExpectedStart/X (m)", expectedX);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/ExpectedStart/Y (m)", expectedY);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/ExpectedStart/Heading (deg)", expectedHeadingDeg);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/X (m)", errorX);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/Y (m)", errorY);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/Translation (m)", translationError);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/Heading (deg)", headingErrorDeg);
-        SmartDashboard.putBoolean(
+        Telemetry.log("Auto/BackupAndShoot/ExpectedStart/X (m)", expectedX);
+        Telemetry.log("Auto/BackupAndShoot/ExpectedStart/Y (m)", expectedY);
+        Telemetry.log("Auto/BackupAndShoot/ExpectedStart/Heading (deg)", expectedHeadingDeg);
+        Telemetry.log("Auto/BackupAndShoot/StartError/X (m)", errorX);
+        Telemetry.log("Auto/BackupAndShoot/StartError/Y (m)", errorY);
+        Telemetry.log("Auto/BackupAndShoot/StartError/Translation (m)", translationError);
+        Telemetry.log("Auto/BackupAndShoot/StartError/Heading (deg)", headingErrorDeg);
+        Telemetry.log(
             "Auto/BackupAndShoot/StartPoseReady",
             translationError <= kStartPoseReadyTranslationToleranceMeters
                 && absHeadingErrorDeg <= kStartPoseReadyHeadingToleranceDegrees

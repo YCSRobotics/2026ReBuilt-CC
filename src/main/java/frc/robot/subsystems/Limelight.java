@@ -161,7 +161,7 @@ public class Limelight extends SubsystemBase {
             // This prevents stale 0° measurements (from before teleop/auto pose init) from
             // overwriting the correct heading after resetPoseAndGyro() is called.
             final double yawDeg = currentRobotPose.getRotation().getDegrees();
-            final double yawRateDegPerSec = Math.toDegrees(swerve.getState().Speeds.omega);
+            final double yawRateDegPerSec = Math.toDegrees(swerve.getState().Velocity.omega);
             final Optional<Measurement> measurement = getMeasurement(currentRobotPose, yawDeg, yawRateDegPerSec);
             measurement.ifPresent(m -> {
                 if (m.poseEstimate.timestampSeconds > swerve.getLastPoseResetTimestamp()) {

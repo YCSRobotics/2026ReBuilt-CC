@@ -5,8 +5,8 @@ import java.util.function.Supplier;
 import com.ctre.phoenix6.Utils;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import org.wpilib.util.datalog.DataLog;
-import org.wpilib.util.datalog.DoubleLogEntry;
+import org.wpilib.datalog.DataLog;
+import org.wpilib.datalog.DoubleLogEntry;
 import org.wpilib.system.DataLogManager;
 
 import choreo.Choreo.TrajectoryLogger;
@@ -40,7 +40,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
     private static final double kMaxPathFeedbackSpeedMps = 0.35;
     private static final double kMaxPathFeedbackOmegaRadPerSec = 0.9;
     /* Blue alliance sees forward as 0 degrees (toward red alliance wall) */
-    private static final Rotation2d kBlueAlliancePerspectiveRotation = Rotation2d.kZero;
+    private static final Rotation2d kBlueAlliancePerspectiveRotation = Rotation2d.ZERO;
     /* Red alliance sees forward as 180 degrees (toward blue alliance wall) */
     private static final Rotation2d kRedAlliancePerspectiveRotation = Rotation2d.k180deg;
     /* Keep track if we've ever applied the operator perspective before or not */
@@ -49,7 +49,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
     private double m_lastPoseResetTimestamp = 0.0;
 
     /** Swerve request to apply during field-centric path following */
-    private final SwerveRequest.ApplyFieldSpeeds pathFieldSpeedsRequest = new SwerveRequest.ApplyFieldSpeeds();
+    private final SwerveRequest.ApplyFieldVelocity pathFieldSpeedsRequest = new SwerveRequest.ApplyFieldVelocity();
     private final PIDController pathXController = new PIDController(10, 0, 0);
     private final PIDController pathYController = new PIDController(10, 0, 0);
     private final PIDController pathThetaController = new PIDController(7, 0, 0);
@@ -155,7 +155,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
      * This avoids field-centric "fight" when practicing with no FMS alliance information.
      */
     public void setOperatorPerspectiveForPracticeRed() {
-        setOperatorPerspectiveForward(kRedAlliancePerspectiveRotation);
+        setOperatorForwardDirection(kRedAlliancePerspectiveRotation);
         m_hasAppliedOperatorPerspective = true;
         m_lastOperatorPerspectiveAlliance = Alliance.RED;
     }
@@ -177,7 +177,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
      * Used to ensure the robot is stopped before shooting for consistency.
      */
     public boolean isStopped() {
-        final ChassisVelocities s = getState().Speeds;
+        final ChassisVelocities s = getState().Velocity;
         final double linearToleranceMps = 0.05;
         final double omegaToleranceRadPerSec = 0.1;
         return Math.abs(s.vx) < linearToleranceMps
@@ -202,7 +202,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
      * heading controller and causes jerk/hunting near the hub.
      */
     public boolean isTranslationStopped() {
-        final ChassisVelocities s = getState().Speeds;
+        final ChassisVelocities s = getState().Velocity;
         final double linearToleranceMps = 0.05;
         return Math.abs(s.vx) < linearToleranceMps
             && Math.abs(s.vy) < linearToleranceMps;
@@ -228,7 +228,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
 
         var pose = getState().Pose;
 
-        var targetSpeeds = sample.getChassisVelocities();
+        var targetSpeeds = sample.getChassisSpeeds();
         final double xFeedbackMps = Math.clamp(
             pathXController.calculate(pose.getX(), sample.x),
             -kMaxPathFeedbackSpeedMps,
@@ -250,7 +250,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
         targetSpeeds.omega += thetaFeedbackRadPerSec;
 
         setControl(
-            pathFieldSpeedsRequest.withSpeeds(targetSpeeds)
+            pathFieldSpeedsRequest.withVelocity(targetSpeeds)
                 .withWheelForceFeedforwardsX(sample.moduleForcesX())
                 .withWheelForceFeedforwardsY(sample.moduleForcesY())
         );
@@ -275,7 +275,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
             || (RobotState.isDisabled() && allianceKnown && allianceOpt.get() != m_lastOperatorPerspectiveAlliance)) {
 
             final Alliance allianceToApply = allianceOpt.orElse(Alliance.BLUE);
-            setOperatorPerspectiveForward(
+            setOperatorForwardDirection(
                 allianceToApply == Alliance.RED
                     ? kRedAlliancePerspectiveRotation
                     : kBlueAlliancePerspectiveRotation
@@ -288,7 +288,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
         for (int i = 0; i < 4; i++) {
             m_driveSupplyCurrent[i].append(getModule(i).getDriveMotor().getSupplyCurrent().getValueAsDouble());
             m_driveStatorCurrent[i].append(getModule(i).getDriveMotor().getStatorCurrent().getValueAsDouble());
-            m_driveVelocityMps[i].append(getModule(i).getCurrentState().velocity);
+            m_driveVelocityMps[i].append(getModule(i).getCurrentVelocity().velocity);
         }
     }
 
@@ -301,7 +301,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
      */
     @Override
     public void addVisionMeasurement(Pose2d visionRobotPoseMeters, double timestampSeconds) {
-        super.addVisionMeasurement(visionRobotPoseMeters, Utils.fpgaToCurrentTime(timestampSeconds));
+        super.addVisionMeasurement(visionRobotPoseMeters, timestampSeconds /* 2027: Phoenix 6 and WPILib share a timebase on Systemcore; fpgaToCurrentTime was removed */);
     }
 
     /**
@@ -323,6 +323,6 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
         double timestampSeconds,
         Matrix<N3, N1> visionMeasurementStdDevs
     ) {
-        super.addVisionMeasurement(visionRobotPoseMeters, Utils.fpgaToCurrentTime(timestampSeconds), visionMeasurementStdDevs);
+        super.addVisionMeasurement(visionRobotPoseMeters, timestampSeconds /* 2027: Phoenix 6 and WPILib share a timebase on Systemcore; fpgaToCurrentTime was removed */, visionMeasurementStdDevs);
     }
 }
