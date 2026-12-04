@@ -4,15 +4,19 @@
 
 package frc.robot;
 
-import static edu.wpi.first.units.Units.Volts;
+import static org.wpilib.units.Units.Volts;
 
 import com.ctre.phoenix6.SignalLogger;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.TimedRobot;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.system.RobotController;
+import org.wpilib.framework.TimedRobot;
+import org.wpilib.smartdashboard.SmartDashboard;
+import org.wpilib.command2.CommandScheduler;
 import frc.robot.LimelightHelpers;
 
 /**
@@ -42,7 +46,7 @@ public class Robot extends TimedRobot {
             DriverStation.startDataLog(DataLogManager.getLog());
         } catch (RuntimeException ex) {
             // Logging must not prevent the robot program from starting.
-            DriverStation.reportError("Failed to start logging: " + ex.getMessage(), ex.getStackTrace());
+            DriverStationErrors.reportError("Failed to start logging: " + ex.getMessage(), ex.getStackTrace());
         }
 
         // Instantiate our RobotContainer.  This will perform all our button bindings, and put our
@@ -78,7 +82,7 @@ public class Robot extends TimedRobot {
         try {
             SignalLogger.stop();
         } catch (RuntimeException ex) {
-            DriverStation.reportError("Failed to stop SignalLogger: " + ex.getMessage(), false);
+            DriverStationErrors.reportError("Failed to stop SignalLogger: " + ex.getMessage(), false);
         }
         // 0 = process every frame (needed for hub two-tag calibration while disabled).
         // Restore 150 after calibration to cut Limelight heat on the cart.
@@ -90,7 +94,7 @@ public class Robot extends TimedRobot {
         try {
             SignalLogger.start();
         } catch (RuntimeException ex) {
-            DriverStation.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
+            DriverStationErrors.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
         }
         // Full processing speed for autonomous (throttle = 0)
         LimelightHelpers.SetThrottle("limelight", 0);
@@ -101,7 +105,7 @@ public class Robot extends TimedRobot {
         try {
             SignalLogger.start();
         } catch (RuntimeException ex) {
-            DriverStation.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
+            DriverStationErrors.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
         }
         // Full processing speed for teleop (throttle = 0)
         LimelightHelpers.SetThrottle("limelight", 0);

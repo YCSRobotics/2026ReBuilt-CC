@@ -7,25 +7,29 @@ package frc.robot;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.wpilibj.Filesystem;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.system.Filesystem;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
-import edu.wpi.first.wpilibj2.command.button.RobotModeTriggers;
-import edu.wpi.first.wpilibj2.command.button.Trigger;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.XboxController;
-import edu.wpi.first.wpilibj.PowerDistribution;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.util.datalog.DoubleLogEntry;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.button.CommandXboxController;
+import org.wpilib.command2.button.RobotModeTriggers;
+import org.wpilib.command2.button.Trigger;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.driverstation.XboxController;
+import org.wpilib.hardware.power.PowerDistribution;
+import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
+import org.wpilib.util.datalog.DoubleLogEntry;
+import org.wpilib.smartdashboard.SmartDashboard;
 import frc.robot.commands.AutoRoutines;
 import frc.robot.commands.ManualDriveCommand;
 import frc.robot.commands.PrepareShotCommand;
@@ -121,9 +125,9 @@ public class RobotContainer {
      * Use this method to define your trigger->command mappings. Triggers can be created via the
      * {@link Trigger#Trigger(java.util.function.BooleanSupplier)} constructor with an arbitrary
      * predicate, or via the named factories in {@link
-     * edu.wpi.first.wpilibj2.command.button.CommandGenericHID}'s subclasses for {@link
-     * CommandXboxController Xbox}/{@link edu.wpi.first.wpilibj2.command.button.CommandPS4Controller
-     * PS4} controllers or {@link edu.wpi.first.wpilibj2.command.button.CommandJoystick Flight
+     * org.wpilib.command2.button.CommandGenericHID}'s subclasses for {@link
+     * CommandXboxController Xbox}/{@link org.wpilib.command2.button.CommandPS4Controller
+     * PS4} controllers or {@link org.wpilib.command2.button.CommandJoystick Flight
      * joysticks}.
      */
     private void configureBindings() {
@@ -209,7 +213,7 @@ public class RobotContainer {
             .and(driver.a())
             .onTrue(
                 Commands.runOnce(() -> {
-                    if (!DriverStation.isFMSAttached()) {
+                    if (!RobotState.isFMSAttached()) {
                         swerve.resetPoseAndGyro(Landmarks.practiceRedHubPose());
                         // Keep field-centric reference aligned with the fixed red-hub practice pose.
                         swerve.setOperatorPerspectiveForPracticeRed();
@@ -273,7 +277,7 @@ public class RobotContainer {
      * Pose reset logic is unchanged; this is lining-up telemetry only.
      */
     public void publishBackupStartPoseDiagnostics() {
-        final double now = Timer.getFPGATimestamp();
+        final double now = Timer.getTimestamp();
         if (now - lastBackupPosePublishSeconds < kBackupPosePublishPeriodSeconds) {
             return;
         }

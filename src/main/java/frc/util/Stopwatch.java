@@ -1,15 +1,15 @@
 package frc.util;
 
-import static edu.wpi.first.units.Units.Seconds;
+import static org.wpilib.units.Units.Seconds;
 
-import edu.wpi.first.units.measure.Time;
-import edu.wpi.first.wpilibj.Timer;
+import org.wpilib.units.measure.Time;
+import org.wpilib.system.Timer;
 
 public class Stopwatch {
     private double startTimeInSeconds = Double.POSITIVE_INFINITY;
 
     public void start() {
-        startTimeInSeconds = Timer.getFPGATimestamp();
+        startTimeInSeconds = Timer.getTimestamp();
     }
 
     public void startIfNotRunning() {
@@ -26,7 +26,7 @@ public class Stopwatch {
         if (Double.isInfinite(startTimeInSeconds)) {
             return 0.0;
         }
-        return Timer.getFPGATimestamp() - startTimeInSeconds;
+        return Timer.getTimestamp() - startTimeInSeconds;
     }
 
     public Time elapsedTime() {

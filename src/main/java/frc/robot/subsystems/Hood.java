@@ -1,23 +1,23 @@
 package frc.robot.subsystems;
 
-import static edu.wpi.first.units.Units.Millimeters;
-import static edu.wpi.first.units.Units.Second;
-import static edu.wpi.first.units.Units.Seconds;
-import static edu.wpi.first.units.Units.Value;
+import static org.wpilib.units.Units.Millimeters;
+import static org.wpilib.units.Units.Second;
+import static org.wpilib.units.Units.Seconds;
+import static org.wpilib.units.Units.Value;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.networktables.GenericEntry;
-import edu.wpi.first.units.measure.Distance;
-import edu.wpi.first.units.measure.LinearVelocity;
-import edu.wpi.first.units.measure.Time;
-import edu.wpi.first.util.sendable.SendableBuilder;
-import edu.wpi.first.wpilibj.Servo;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj.shuffleboard.Shuffleboard;
-import edu.wpi.first.wpilibj.shuffleboard.ShuffleboardTab;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import org.wpilib.math.util.MathUtil;
+import org.wpilib.networktables.GenericEntry;
+import org.wpilib.units.measure.Distance;
+import org.wpilib.units.measure.LinearVelocity;
+import org.wpilib.units.measure.Time;
+import org.wpilib.util.sendable.SendableBuilder;
+import org.wpilib.hardware.servo.Servo;
+import org.wpilib.system.Timer;
+import org.wpilib.shuffleboard.Shuffleboard;
+import org.wpilib.shuffleboard.ShuffleboardTab;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.SubsystemBase;
 import frc.robot.Ports;
 
 public class Hood extends SubsystemBase {
@@ -47,7 +47,7 @@ public class Hood extends SubsystemBase {
 
     /** Expects a position between 0.0 and 1.0 */
     public void setPosition(double position) {
-        final double clampedPosition = MathUtil.clamp(position, kMinPosition, kMaxPosition);
+        final double clampedPosition = Math.clamp(position, kMinPosition, kMaxPosition);
         leftServo.set(clampedPosition);
         rightServo.set(clampedPosition);
         targetPosition = clampedPosition;
@@ -64,7 +64,7 @@ public class Hood extends SubsystemBase {
     }
 
     private void updateCurrentPosition() {
-        final Time currentTime = Seconds.of(Timer.getFPGATimestamp());
+        final Time currentTime = Seconds.of(Timer.getTimestamp());
         final Time elapsedTime = currentTime.minus(lastUpdateTime);
         lastUpdateTime = currentTime;
 

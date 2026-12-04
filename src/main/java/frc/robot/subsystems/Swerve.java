@@ -5,28 +5,32 @@ import java.util.function.Supplier;
 import com.ctre.phoenix6.Utils;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import edu.wpi.first.util.datalog.DataLog;
-import edu.wpi.first.util.datalog.DoubleLogEntry;
-import edu.wpi.first.wpilibj.DataLogManager;
+import org.wpilib.util.datalog.DataLog;
+import org.wpilib.util.datalog.DoubleLogEntry;
+import org.wpilib.system.DataLogManager;
 
 import choreo.Choreo.TrajectoryLogger;
 import choreo.auto.AutoFactory;
 import choreo.trajectory.SwerveSample;
-import edu.wpi.first.math.Matrix;
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.VecBuilder;
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.numbers.N1;
-import edu.wpi.first.math.numbers.N3;
-import edu.wpi.first.wpilibj.DriverStation;
-import static edu.wpi.first.units.Units.Amps;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Subsystem;
+import org.wpilib.math.linalg.Matrix;
+import org.wpilib.math.util.MathUtil;
+import org.wpilib.math.linalg.VecBuilder;
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.numbers.N1;
+import org.wpilib.math.numbers.N3;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.driverstation.DriverStationErrors;
+import static org.wpilib.units.Units.Amps;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Subsystem;
 import frc.robot.Constants;
 import frc.robot.generated.TunerConstants;
 import frc.robot.generated.TunerConstants.TunerSwerveDrivetrain;
@@ -139,8 +143,8 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
      * opposing alliance wall so field-centric and aim-to-shoot use the correct reference.
      */
     public void resetHeadingToAllianceForward() {
-        final Rotation2d allianceForward = DriverStation.getAlliance()
-            .orElse(Alliance.Blue) == Alliance.Red
+        final Rotation2d allianceForward = MatchState.getAlliance()
+            .orElse(Alliance.BLUE) == Alliance.RED
             ? kRedAlliancePerspectiveRotation
             : kBlueAlliancePerspectiveRotation;
         resetPoseAndGyro(new Pose2d(getState().Pose.getTranslation(), allianceForward));
@@ -153,7 +157,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
     public void setOperatorPerspectiveForPracticeRed() {
         setOperatorPerspectiveForward(kRedAlliancePerspectiveRotation);
         m_hasAppliedOperatorPerspective = true;
-        m_lastOperatorPerspectiveAlliance = Alliance.Red;
+        m_lastOperatorPerspectiveAlliance = Alliance.RED;
     }
 
     /**
@@ -173,12 +177,12 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
      * Used to ensure the robot is stopped before shooting for consistency.
      */
     public boolean isStopped() {
-        final ChassisSpeeds s = getState().Speeds;
+        final ChassisVelocities s = getState().Speeds;
         final double linearToleranceMps = 0.05;
         final double omegaToleranceRadPerSec = 0.1;
-        return Math.abs(s.vxMetersPerSecond) < linearToleranceMps
-            && Math.abs(s.vyMetersPerSecond) < linearToleranceMps
-            && Math.abs(s.omegaRadiansPerSecond) < omegaToleranceRadPerSec;
+        return Math.abs(s.vx) < linearToleranceMps
+            && Math.abs(s.vy) < linearToleranceMps
+            && Math.abs(s.omega) < omegaToleranceRadPerSec;
     }
 
     /**
@@ -198,10 +202,10 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
      * heading controller and causes jerk/hunting near the hub.
      */
     public boolean isTranslationStopped() {
-        final ChassisSpeeds s = getState().Speeds;
+        final ChassisVelocities s = getState().Speeds;
         final double linearToleranceMps = 0.05;
-        return Math.abs(s.vxMetersPerSecond) < linearToleranceMps
-            && Math.abs(s.vyMetersPerSecond) < linearToleranceMps;
+        return Math.abs(s.vx) < linearToleranceMps
+            && Math.abs(s.vy) < linearToleranceMps;
     }
 
     /**
@@ -224,26 +228,26 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
 
         var pose = getState().Pose;
 
-        var targetSpeeds = sample.getChassisSpeeds();
-        final double xFeedbackMps = MathUtil.clamp(
+        var targetSpeeds = sample.getChassisVelocities();
+        final double xFeedbackMps = Math.clamp(
             pathXController.calculate(pose.getX(), sample.x),
             -kMaxPathFeedbackSpeedMps,
             kMaxPathFeedbackSpeedMps
         );
-        final double yFeedbackMps = MathUtil.clamp(
+        final double yFeedbackMps = Math.clamp(
             pathYController.calculate(pose.getY(), sample.y),
             -kMaxPathFeedbackSpeedMps,
             kMaxPathFeedbackSpeedMps
         );
-        final double thetaFeedbackRadPerSec = MathUtil.clamp(
+        final double thetaFeedbackRadPerSec = Math.clamp(
             pathThetaController.calculate(pose.getRotation().getRadians(), sample.heading),
             -kMaxPathFeedbackOmegaRadPerSec,
             kMaxPathFeedbackOmegaRadPerSec
         );
 
-        targetSpeeds.vxMetersPerSecond += xFeedbackMps;
-        targetSpeeds.vyMetersPerSecond += yFeedbackMps;
-        targetSpeeds.omegaRadiansPerSecond += thetaFeedbackRadPerSec;
+        targetSpeeds.vx += xFeedbackMps;
+        targetSpeeds.vy += yFeedbackMps;
+        targetSpeeds.omega += thetaFeedbackRadPerSec;
 
         setControl(
             pathFieldSpeedsRequest.withSpeeds(targetSpeeds)
@@ -261,18 +265,18 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
          * Otherwise, only check and apply the operator perspective if the DS is disabled.
          * This ensures driving behavior doesn't change until an explicit disable event occurs during testing.
          */
-        final Optional<Alliance> allianceOpt = DriverStation.getAlliance();
+        final Optional<Alliance> allianceOpt = MatchState.getAlliance();
         final boolean allianceKnown = allianceOpt.isPresent();
 
         // Apply operator perspective when:
         // 1) We haven't applied it before (initial startup)
         // 2) DS is disabled AND alliance is known AND alliance changed
         if (!m_hasAppliedOperatorPerspective
-            || (DriverStation.isDisabled() && allianceKnown && allianceOpt.get() != m_lastOperatorPerspectiveAlliance)) {
+            || (RobotState.isDisabled() && allianceKnown && allianceOpt.get() != m_lastOperatorPerspectiveAlliance)) {
 
-            final Alliance allianceToApply = allianceOpt.orElse(Alliance.Blue);
+            final Alliance allianceToApply = allianceOpt.orElse(Alliance.BLUE);
             setOperatorPerspectiveForward(
-                allianceToApply == Alliance.Red
+                allianceToApply == Alliance.RED
                     ? kRedAlliancePerspectiveRotation
                     : kBlueAlliancePerspectiveRotation
             );
@@ -284,7 +288,7 @@ public class Swerve extends TunerSwerveDrivetrain implements Subsystem {
         for (int i = 0; i < 4; i++) {
             m_driveSupplyCurrent[i].append(getModule(i).getDriveMotor().getSupplyCurrent().getValueAsDouble());
             m_driveStatorCurrent[i].append(getModule(i).getDriveMotor().getStatorCurrent().getValueAsDouble());
-            m_driveVelocityMps[i].append(getModule(i).getCurrentState().speedMetersPerSecond);
+            m_driveVelocityMps[i].append(getModule(i).getCurrentState().velocity);
         }
     }
 
