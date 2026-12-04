@@ -7,25 +7,30 @@ package frc.robot;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.wpilibj.Filesystem;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.system.Filesystem;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
-import edu.wpi.first.wpilibj2.command.button.RobotModeTriggers;
-import edu.wpi.first.wpilibj2.command.button.Trigger;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.XboxController;
-import edu.wpi.first.wpilibj.PowerDistribution;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.util.datalog.DoubleLogEntry;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.button.CommandXboxController;
+import org.wpilib.command2.button.RobotModeTriggers;
+import org.wpilib.command2.button.Trigger;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.driverstation.XboxController;
+import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.hardware.power.PowerDistribution;
+import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
+import org.wpilib.datalog.DoubleLogEntry;
+import org.wpilib.telemetry.Telemetry;
 import frc.robot.commands.AutoRoutines;
 import frc.robot.commands.ManualDriveCommand;
 import frc.robot.commands.PrepareShotCommand;
@@ -55,7 +60,7 @@ public class RobotContainer {
 
     private static final double kBackupPosePublishPeriodSeconds = 1.0;
 
-    private final PowerDistribution pdh = new PowerDistribution(5, PowerDistribution.ModuleType.kRev);
+    private final PowerDistribution pdh = new PowerDistribution(Ports.kPdhCANPort, 5, PowerDistribution.ModuleType.REV);
     private final DoubleLogEntry pdhVoltageLog;
     private final DoubleLogEntry pdhTotalCurrentLog;
     private final DoubleLogEntry batteryVoltageLog;
@@ -121,9 +126,9 @@ public class RobotContainer {
      * Use this method to define your trigger->command mappings. Triggers can be created via the
      * {@link Trigger#Trigger(java.util.function.BooleanSupplier)} constructor with an arbitrary
      * predicate, or via the named factories in {@link
-     * edu.wpi.first.wpilibj2.command.button.CommandGenericHID}'s subclasses for {@link
-     * CommandXboxController Xbox}/{@link edu.wpi.first.wpilibj2.command.button.CommandPS4Controller
-     * PS4} controllers or {@link edu.wpi.first.wpilibj2.command.button.CommandJoystick Flight
+     * org.wpilib.command2.button.CommandGenericHID}'s subclasses for {@link
+     * CommandXboxController Xbox}/{@link org.wpilib.command2.button.CommandPS4Controller
+     * PS4} controllers or {@link org.wpilib.command2.button.CommandJoystick Flight
      * joysticks}.
      */
     private void configureBindings() {
@@ -164,8 +169,8 @@ public class RobotContainer {
         operator.a().whileTrue(subsystemCommands.shootWithPreset(
             PrepareShotCommand.A_KEY_SHOT.shooterRPM,
             PrepareShotCommand.A_KEY_SHOT.hoodPosition));
-        operator.povUp().onTrue(hanger.positionCommand(Hanger.Position.HANGING));
-        operator.povDown().onTrue(hanger.positionCommand(Hanger.Position.HUNG));
+        operator.dpadUp().onTrue(hanger.positionCommand(Hanger.Position.HANGING));
+        operator.dpadDown().onTrue(hanger.positionCommand(Hanger.Position.HUNG));
         // Driver: intake only (pivot + rollers on left trigger, stow on left bumper).
         if (Constants.MechanismPresence.kIntakePivot()) {
             driver.leftTrigger().debounce(0.15).whileTrue(
@@ -195,11 +200,11 @@ public class RobotContainer {
         // false when stick buttonCount is reported as 6 even though DS lights button 7/8.
         // Back on this pad latches in the bitmask (press = bit on, next press = bit off), so
         // onTrue never sees a second rising edge. onChange toggles on both edges.
-        dsHidButton(driver.getHID().getPort(), XboxController.Button.kBack)
+        dsHidButton(driver.getHID().getHID().getPort(), XboxController.Button.VIEW)
             .onChange(Commands.runOnce(manualDriveCommand::toggleFieldCentric));
 
         // Start = full reset (origin, 0°). Y = set heading to alliance forward (keep position); use when facing opposing wall.
-        dsHidButton(driver.getHID().getPort(), XboxController.Button.kStart)
+        dsHidButton(driver.getHID().getHID().getPort(), XboxController.Button.MENU)
             .onTrue(Commands.runOnce(() -> swerve.resetPoseAndGyro(new Pose2d())));
         driver.y().onTrue(Commands.runOnce(() -> swerve.resetHeadingToAllianceForward()));
 
@@ -209,7 +214,7 @@ public class RobotContainer {
             .and(driver.a())
             .onTrue(
                 Commands.runOnce(() -> {
-                    if (!DriverStation.isFMSAttached()) {
+                    if (!RobotState.isFMSAttached()) {
                         swerve.resetPoseAndGyro(Landmarks.practiceRedHubPose());
                         // Keep field-centric reference aligned with the fixed red-hub practice pose.
                         swerve.setOperatorPerspectiveForPracticeRed();
@@ -219,13 +224,16 @@ public class RobotContainer {
     }
 
     /**
-     * DS button numbers are 1-indexed. Uses the joystick bitmask so presses still register
+     * 2027: DS button indices are 0-indexed (SDL gamepad layout); Back is now VIEW and Start is MENU.
+     * DriverStation.getStickButtons moved to DriverStationBackend and returns a long bitmask.
+     * TODO(systemcore): re-verify on the FIRST Driver Station 7 that the Back/View "latching" quirk
+     * this workaround was written for still happens; if not, driver.view()/driver.menu() can replace it. Uses the joystick bitmask so presses still register
      * when {@code getStickButtonCount} is stale or low (WPILib {@code getRawButton} then
      * warns and returns false).
      */
     private static Trigger dsHidButton(int port, XboxController.Button button) {
-        final int mask = 1 << (button.value - 1);
-        return new Trigger(() -> (DriverStation.getStickButtons(port) & mask) != 0);
+        final long mask = 1L << button.value;
+        return new Trigger(() -> (DriverStationBackend.getStickButtons(port) & mask) != 0);
     }
 
     /**
@@ -263,7 +271,7 @@ public class RobotContainer {
             final double headingRad = first.get("heading").getAsDouble();
             return java.util.Optional.of(new Pose2d(x, y, Rotation2d.fromRadians(headingRad)));
         } catch (IOException | IllegalStateException | UnsupportedOperationException ex) {
-            SmartDashboard.putString("Auto/BackupAndShoot/ExpectedStart/LoadError", ex.getMessage());
+            Telemetry.log("Auto/BackupAndShoot/ExpectedStart/LoadError", ex.getMessage());
             return java.util.Optional.empty();
         }
     }
@@ -273,7 +281,7 @@ public class RobotContainer {
      * Pose reset logic is unchanged; this is lining-up telemetry only.
      */
     public void publishBackupStartPoseDiagnostics() {
-        final double now = Timer.getFPGATimestamp();
+        final double now = Timer.getTimestamp();
         if (now - lastBackupPosePublishSeconds < kBackupPosePublishPeriodSeconds) {
             return;
         }
@@ -291,14 +299,14 @@ public class RobotContainer {
             .getDegrees();
         final double absHeadingErrorDeg = Math.abs(headingErrorDeg);
 
-        SmartDashboard.putNumber("Auto/BackupAndShoot/ExpectedStart/X (m)", expectedX);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/ExpectedStart/Y (m)", expectedY);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/ExpectedStart/Heading (deg)", expectedHeadingDeg);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/X (m)", errorX);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/Y (m)", errorY);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/Translation (m)", translationError);
-        SmartDashboard.putNumber("Auto/BackupAndShoot/StartError/Heading (deg)", headingErrorDeg);
-        SmartDashboard.putBoolean(
+        Telemetry.log("Auto/BackupAndShoot/ExpectedStart/X (m)", expectedX);
+        Telemetry.log("Auto/BackupAndShoot/ExpectedStart/Y (m)", expectedY);
+        Telemetry.log("Auto/BackupAndShoot/ExpectedStart/Heading (deg)", expectedHeadingDeg);
+        Telemetry.log("Auto/BackupAndShoot/StartError/X (m)", errorX);
+        Telemetry.log("Auto/BackupAndShoot/StartError/Y (m)", errorY);
+        Telemetry.log("Auto/BackupAndShoot/StartError/Translation (m)", translationError);
+        Telemetry.log("Auto/BackupAndShoot/StartError/Heading (deg)", headingErrorDeg);
+        Telemetry.log(
             "Auto/BackupAndShoot/StartPoseReady",
             translationError <= kStartPoseReadyTranslationToleranceMeters
                 && absHeadingErrorDeg <= kStartPoseReadyHeadingToleranceDegrees

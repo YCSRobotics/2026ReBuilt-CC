@@ -8,10 +8,10 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
-import edu.wpi.first.util.sendable.SendableBuilder;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import org.wpilib.telemetry.TelemetryTable;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.SubsystemBase;
 import frc.robot.Constants;
 import frc.robot.Ports;
 
@@ -42,7 +42,7 @@ public class Floor extends SubsystemBase {
 
     public Floor() {
         if (Constants.MechanismPresence.kFloor()) {
-            motor = new SparkMax(Ports.kFloor, SparkLowLevel.MotorType.kBrushless);
+            motor = new SparkMax(Ports.kSparkCANPort, Ports.kFloor, SparkLowLevel.MotorType.kBrushless);
             final SparkMaxConfig config = new SparkMaxConfig();
             config.idleMode(SparkBaseConfig.IdleMode.kBrake);
             config.inverted(true);
@@ -57,7 +57,7 @@ public class Floor extends SubsystemBase {
 
     public void set(Speed speed) {
         if (motor != null) {
-            motor.set(speed.getPercentOutput());
+            motor.setThrottle(speed.getPercentOutput()); // 2027 REVLib: set() -> setThrottle()
         }
     }
 
@@ -71,12 +71,14 @@ public class Floor extends SubsystemBase {
     }
 
     @Override
-    public void initSendable(SendableBuilder builder) {
-        builder.addStringProperty("Command", () -> getCurrentCommand() != null ? getCurrentCommand().getName() : "null", null);
-        builder.addBooleanProperty("Present", () -> motor != null, null);
+    public void logTo(TelemetryTable table) {
+        // 2027: Sendable/SendableBuilder were replaced by the Telemetry API.
+        super.logTo(table);
+        table.log("Command", getCurrentCommand() != null ? getCurrentCommand().getName() : "null");
+        table.log("Present", motor != null);
         if (motor != null && encoder != null) {
-            builder.addDoubleProperty("RPM", encoder::getVelocity, null);
-            builder.addDoubleProperty("Output Current", motor::getOutputCurrent, null);
+            table.log("RPM", encoder.getVelocity().get()); // 2027 REVLib: signals are wrapped in Signal<T>
+            table.log("Output Current", motor.getOutputCurrent().get());
         }
     }
 }

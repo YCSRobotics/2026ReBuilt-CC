@@ -2,11 +2,11 @@ package frc.util;
 
 import java.util.function.DoubleSupplier;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.VecBuilder;
-import edu.wpi.first.math.Vector;
-import edu.wpi.first.math.filter.SlewRateLimiter;
-import edu.wpi.first.math.numbers.N2;
+import org.wpilib.math.util.MathUtil;
+import org.wpilib.math.linalg.VecBuilder;
+import org.wpilib.math.linalg.Vector;
+import org.wpilib.math.filter.SlewRateLimiter;
+import org.wpilib.math.numbers.N2;
 
 public class DriveInputSmoother {
     private static final double kJoystickDeadband = 0.15;

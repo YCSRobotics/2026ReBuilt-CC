@@ -1,13 +1,17 @@
 package frc.robot;
 
-import static edu.wpi.first.units.Units.Inches;
-import static edu.wpi.first.units.Units.Meters;
+import static org.wpilib.units.Units.Inches;
+import static org.wpilib.units.Units.Meters;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.driverstation.Alliance;
 
 public class Landmarks {
     private static final Translation2d kBlueHubPosition =
@@ -17,8 +21,8 @@ public class Landmarks {
 
     /** Blue hub (near origin); Red hub (far end). When no FMS, defaults to Blue. */
     public static Translation2d hubPosition() {
-        final Alliance alliance = DriverStation.getAlliance().orElse(Alliance.Blue);
-        if (alliance == Alliance.Blue) {
+        final Alliance alliance = MatchState.getAlliance().orElse(Alliance.BLUE);
+        if (alliance == Alliance.BLUE) {
             return kBlueHubPosition;
         }
         return kRedHubPosition;
@@ -35,14 +39,14 @@ public class Landmarks {
 
     /** Full pose (x, y, heading) for practice start. Alliance from DS (FMS or manual). */
     public static Pose2d practiceInitialPose() {
-        final Alliance alliance = DriverStation.getAlliance().orElse(Alliance.Blue);
+        final Alliance alliance = MatchState.getAlliance().orElse(Alliance.BLUE);
         final Translation2d hub = hubPosition();
         final double offsetMeters = Inches.of(kPracticeOffsetFromHubInches).in(Meters);
         final Translation2d position;
         final Rotation2d heading;
-        if (alliance == Alliance.Blue) {
+        if (alliance == Alliance.BLUE) {
             position = hub.plus(new Translation2d(-offsetMeters, 0));
-            heading = Rotation2d.kZero;
+            heading = Rotation2d.ZERO;
         } else {
             position = hub.plus(new Translation2d(offsetMeters, 0));
             heading = Rotation2d.k180deg;

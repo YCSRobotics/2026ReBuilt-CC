@@ -1,9 +1,9 @@
 package frc.robot.subsystems;
 
-import static edu.wpi.first.units.Units.Amps;
-import static edu.wpi.first.units.Units.RPM;
-import static edu.wpi.first.units.Units.RotationsPerSecond;
-import static edu.wpi.first.units.Units.Volts;
+import static org.wpilib.units.Units.Amps;
+import static org.wpilib.units.Units.RPM;
+import static org.wpilib.units.Units.RotationsPerSecond;
+import static org.wpilib.units.Units.Volts;
 
 import java.util.List;
 
@@ -19,14 +19,13 @@ import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
-import edu.wpi.first.networktables.GenericEntry;
-import edu.wpi.first.units.measure.AngularVelocity;
-import edu.wpi.first.util.sendable.SendableBuilder;
-import edu.wpi.first.wpilibj.shuffleboard.Shuffleboard;
-import edu.wpi.first.wpilibj.shuffleboard.ShuffleboardTab;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import org.wpilib.units.measure.AngularVelocity;
+import org.wpilib.telemetry.TelemetryTable;
+import org.wpilib.tunable.TunableDouble;
+import org.wpilib.tunable.Tunables;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.SubsystemBase;
 import frc.robot.Constants;
 import frc.robot.Constants.KrakenX60;
 import frc.robot.Ports;
@@ -44,8 +43,8 @@ public class Shooter extends SubsystemBase {
     private final VelocityVoltage velocityRequest = new VelocityVoltage(0).withSlot(0);
     private final VoltageOut voltageRequest = new VoltageOut(0);
 
-    private final ShuffleboardTab shooterTab = Shuffleboard.getTab("Shooter");
-    private final GenericEntry targetRpmEntry = shooterTab.add("Target RPM", kDefaultTargetRPM).getEntry();
+    // 2027: Shuffleboard was removed; "Shooter/Target RPM" is now a Tunable (editable from the dashboard).
+    private final TunableDouble targetRpmEntry = Tunables.addDouble("Shooter/Target RPM", kDefaultTargetRPM);
     private double dashboardTargetRPM = kDefaultTargetRPM;
     /** Actual RPM setpoint sent to motors (for NT/Advantage Scope). */
     private double currentTargetRPM = kDefaultTargetRPM;
@@ -69,7 +68,7 @@ public class Shooter extends SubsystemBase {
 
     @Override
     public void periodic() {
-        dashboardTargetRPM = targetRpmEntry.getDouble(kDefaultTargetRPM);
+        dashboardTargetRPM = targetRpmEntry.get();
     }
 
     private void configureMotor(TalonFX motor, InvertedValue invertDirection) {
@@ -145,19 +144,21 @@ public class Shooter extends SubsystemBase {
         });
     }
 
-    private void initSendable(SendableBuilder builder, TalonFX motor, String name) {
-        builder.addDoubleProperty(name + " RPM", () -> motor.getVelocity().getValue().in(RPM), null);
-        builder.addDoubleProperty(name + " Stator Current", () -> motor.getStatorCurrent().getValue().in(Amps), null);
-        builder.addDoubleProperty(name + " Supply Current", () -> motor.getSupplyCurrent().getValue().in(Amps), null);
+    private void logMotorTo(TelemetryTable table, TalonFX motor, String name) {
+        table.log(name + " RPM", motor.getVelocity().getValue().in(RPM));
+        table.log(name + " Stator Current", motor.getStatorCurrent().getValue().in(Amps));
+        table.log(name + " Supply Current", motor.getSupplyCurrent().getValue().in(Amps));
     }
 
     @Override
-    public void initSendable(SendableBuilder builder) {
-        builder.addStringProperty("Command", () -> getCurrentCommand() != null ? getCurrentCommand().getName() : "null", null);
-        builder.addBooleanProperty("Present", () -> !motors.isEmpty(), null);
-        if (leftMotor != null) initSendable(builder, leftMotor, "Left");
-        if (middleMotor != null) initSendable(builder, middleMotor, "Middle");
-        if (rightMotor != null) initSendable(builder, rightMotor, "Right");
-        builder.addDoubleProperty("Target RPM", () -> currentTargetRPM, null);
+    public void logTo(TelemetryTable table) {
+        // 2027: Sendable/SendableBuilder were replaced by the Telemetry API.
+        super.logTo(table);
+        table.log("Command", getCurrentCommand() != null ? getCurrentCommand().getName() : "null");
+        table.log("Present", !motors.isEmpty());
+        if (leftMotor != null) logMotorTo(table, leftMotor, "Left");
+        if (middleMotor != null) logMotorTo(table, middleMotor, "Middle");
+        if (rightMotor != null) logMotorTo(table, rightMotor, "Right");
+        table.log("Target RPM", currentTargetRPM);
     }
 }

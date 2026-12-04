@@ -4,15 +4,20 @@
 
 package frc.robot;
 
-import static edu.wpi.first.units.Units.Volts;
+import static org.wpilib.units.Units.Volts;
 
 import com.ctre.phoenix6.SignalLogger;
-import edu.wpi.first.wpilibj.DataLogManager;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.RobotController;
-import edu.wpi.first.wpilibj.TimedRobot;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
+import org.wpilib.system.DataLogManager;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.driverstation.DriverStation;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.system.RobotController;
+import org.wpilib.framework.TimedRobot;
+import org.wpilib.telemetry.Telemetry;
+import org.wpilib.command2.CommandScheduler;
 import frc.robot.LimelightHelpers;
 
 /**
@@ -31,9 +36,10 @@ public class Robot extends TimedRobot {
         // Internal flash only. Do not probe /u or /media/sda1: a failed USB port or
         // stale mount makes File.exists()/canWrite() block in the kernel, so Robot()
         // never finishes and the Driver Station shows red code with enable locked out.
-        final String logPath = "/home/lvuser/logs";
+        // 2027/Systemcore: the robot user is "systemcore" (roboRIO used "lvuser").
+        final String logPath = "/home/systemcore/logs";
         new java.io.File(logPath).mkdirs();
-        SmartDashboard.putString("LogPath", logPath);
+        Telemetry.log("LogPath", logPath);
 
         try {
             SignalLogger.setPath(logPath);
@@ -42,13 +48,16 @@ public class Robot extends TimedRobot {
             DriverStation.startDataLog(DataLogManager.getLog());
         } catch (RuntimeException ex) {
             // Logging must not prevent the robot program from starting.
-            DriverStation.reportError("Failed to start logging: " + ex.getMessage(), ex.getStackTrace());
+            DriverStationErrors.reportError("Failed to start logging: " + ex.getMessage(), ex.getStackTrace());
         }
 
         // Instantiate our RobotContainer.  This will perform all our button bindings, and put our
         // autonomous chooser on the dashboard.
         m_robotContainer = new RobotContainer();
-        RobotController.setBrownoutVoltage(Volts.of(6.1));
+        // 2027: setBrownoutVoltage was replaced by setBrownoutVoltages(brownout, recovery); the recovery
+        // voltage must be >= brownout + 0.5 V.
+        // TODO(systemcore): confirm the 6.6 V recovery threshold is what the team wants (roboRIO had none).
+        RobotController.setBrownoutVoltages(Volts.of(6.1), Volts.of(6.6));
     }
     
     /**
@@ -78,7 +87,7 @@ public class Robot extends TimedRobot {
         try {
             SignalLogger.stop();
         } catch (RuntimeException ex) {
-            DriverStation.reportError("Failed to stop SignalLogger: " + ex.getMessage(), false);
+            DriverStationErrors.reportError("Failed to stop SignalLogger: " + ex.getMessage(), false);
         }
         // 0 = process every frame (needed for hub two-tag calibration while disabled).
         // Restore 150 after calibration to cut Limelight heat on the cart.
@@ -90,7 +99,7 @@ public class Robot extends TimedRobot {
         try {
             SignalLogger.start();
         } catch (RuntimeException ex) {
-            DriverStation.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
+            DriverStationErrors.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
         }
         // Full processing speed for autonomous (throttle = 0)
         LimelightHelpers.SetThrottle("limelight", 0);
@@ -101,7 +110,7 @@ public class Robot extends TimedRobot {
         try {
             SignalLogger.start();
         } catch (RuntimeException ex) {
-            DriverStation.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
+            DriverStationErrors.reportError("Failed to start SignalLogger: " + ex.getMessage(), false);
         }
         // Full processing speed for teleop (throttle = 0)
         LimelightHelpers.SetThrottle("limelight", 0);

@@ -10,9 +10,9 @@ import choreo.auto.AutoRoutine;
 import choreo.auto.AutoTrajectory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.button.RobotModeTriggers;
+import org.wpilib.tunable.Tunables;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.button.RobotModeTriggers;
 import frc.robot.subsystems.Feeder;
 import frc.robot.subsystems.Floor;
 import frc.robot.subsystems.Hanger;
@@ -73,7 +73,8 @@ public final class AutoRoutines {
         autoChooser.addRoutine("Bump to Collect Fuel", this::bumpToCollectFuelRoutine);
         autoChooser.addRoutine("Backup and Shoot", this::backupAndShootRoutine);
         autoChooser.addRoutine("Back Aim and Shoot", this::backAimAndShootRoutine);
-        SmartDashboard.putData("Auto Chooser", autoChooser);
+        // 2027: SmartDashboard.putData was removed; AutoChooser is now a ComplexTunable.
+        Tunables.publish("Auto Chooser", autoChooser);
         RobotModeTriggers.autonomous().whileTrue(autoChooser.selectedCommandScheduler());
     }
 

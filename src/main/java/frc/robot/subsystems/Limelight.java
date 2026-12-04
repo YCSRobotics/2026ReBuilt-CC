@@ -1,26 +1,30 @@
 package frc.robot.subsystems;
 
-import static edu.wpi.first.units.Units.Inches;
-import static edu.wpi.first.units.Units.Meters;
+import static org.wpilib.units.Units.Inches;
+import static org.wpilib.units.Units.Meters;
 
 import java.util.Optional;
 
-import edu.wpi.first.math.Matrix;
-import edu.wpi.first.math.VecBuilder;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.numbers.N1;
-import edu.wpi.first.math.numbers.N3;
-import edu.wpi.first.networktables.NetworkTable;
-import edu.wpi.first.networktables.NetworkTableEntry;
-import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.networktables.StructPublisher;
-import edu.wpi.first.units.measure.Distance;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import org.wpilib.math.linalg.Matrix;
+import org.wpilib.math.linalg.VecBuilder;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.numbers.N1;
+import org.wpilib.math.numbers.N3;
+import org.wpilib.networktables.NetworkTable;
+import org.wpilib.networktables.NetworkTableEntry;
+import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.networktables.StructPublisher;
+import org.wpilib.units.measure.Distance;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.driverstation.RobotState;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchType;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.system.Timer;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.SubsystemBase;
 import frc.robot.Constants;
 import frc.robot.Landmarks;
 import frc.robot.LimelightHelpers;
@@ -108,7 +112,7 @@ public class Limelight extends SubsystemBase {
     }
 
     private void publishAllianceAndHubIfChanged() {
-        final String allianceName = DriverStation.getAlliance().map(a -> a.name()).orElse("Unknown");
+        final String allianceName = MatchState.getAlliance().map(a -> a.name()).orElse("Unknown");
         if (!allianceName.equals(lastAllianceName)) {
             lastAllianceName = allianceName;
             allianceEntry.setString(allianceName);
@@ -157,7 +161,7 @@ public class Limelight extends SubsystemBase {
             // This prevents stale 0° measurements (from before teleop/auto pose init) from
             // overwriting the correct heading after resetPoseAndGyro() is called.
             final double yawDeg = currentRobotPose.getRotation().getDegrees();
-            final double yawRateDegPerSec = Math.toDegrees(swerve.getState().Speeds.omegaRadiansPerSecond);
+            final double yawRateDegPerSec = Math.toDegrees(swerve.getState().Velocity.omega);
             final Optional<Measurement> measurement = getMeasurement(currentRobotPose, yawDeg, yawRateDegPerSec);
             measurement.ifPresent(m -> {
                 if (m.poseEstimate.timestampSeconds > swerve.getLastPoseResetTimestamp()) {
@@ -190,7 +194,7 @@ public class Limelight extends SubsystemBase {
      */
     public boolean hasRecentMeasurement() {
         return m_lastValidMeasurementTimestamp >= 0
-            && (Timer.getFPGATimestamp() - m_lastValidMeasurementTimestamp)
+            && (Timer.getTimestamp() - m_lastValidMeasurementTimestamp)
                 <= Constants.Limelight.kCameraHealthTimeoutSeconds;
     }
 
@@ -286,7 +290,7 @@ public class Limelight extends SubsystemBase {
         }
 
         posePublisher.set(poseEstimate_MegaTag2.pose);
-        m_lastValidMeasurementTimestamp = Timer.getFPGATimestamp();
+        m_lastValidMeasurementTimestamp = Timer.getTimestamp();
 
         return Optional.of(new Measurement(poseEstimate_MegaTag2, standardDeviations));
     }
